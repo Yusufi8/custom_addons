@@ -8,6 +8,7 @@ Create repeated Purchase Orders with the same data.
 Adds RO button, Close button, and Smart Button to track repeated orders.
 """,
     'author': 'Yusuf',
+    'license': 'LGPL-3',
     'depends': ['purchase', 'stock', 'sale', 'hr', 'account', 'mail','base'],
     'data': [
         'security/ir.model.access.csv',
