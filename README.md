@@ -26,7 +26,7 @@ Each module started from one business need that standard Odoo did not cover. The
 ### invoice_custom: Invoice Custom (1.0)
 **Problem:** the business needed its own confirmation date on invoices and a way for outside systems to create them.
 **What I built:**
-- A required "Confirmed Date" field on invoices, shown once the invoice is posted.
+- A "Confirmed Date" field on invoices, shown and required on posted customer invoices. Vendor bills, payments and other journal entries are not affected.
 - REST API for customer invoices. POST creates and posts an invoice. PUT, PATCH and DELETE only work on draft invoices.
 
 ### portal_hr_eta: Portal HR, Employees & Time Off (18.0.1.0.0)
@@ -36,7 +36,7 @@ Each module started from one business need that standard Odoo did not cover. The
 - Employee directory (`/my/employees`): same-company employees, search by name, job title or email, paging, and a detail page.
 - My Time Off (`/my/timeoff`): list, detail, and a new-request form with leave type, dates, description and file uploads (saved as the leave's supporting documents). Draft requests can be deleted.
 - Approvals (`/my/timeoff/approvals`): pending requests of your direct reports (all requests for HR managers), with Approve, Refuse and Delete.
-- Security: portal access rights plus record rules. Portal users only see their own leave.
+- Security: portal users get read-only access rights (employee directory, leave types, their own leave). Requests are created and deleted through the portal pages, which check that the leave is yours, your direct report's, or that you are an HR manager.
 - REST API for employees (including photo upload and removal), time off and time-off attachments.
 
 ### purchase_repeat_order: Purchase Repeat Order (1.0)
@@ -48,7 +48,7 @@ Each module started from one business need that standard Odoo did not cover. The
 
 ## REST routes
 
-All routes are `type='http'`, `auth='user'` (Odoo login session) and `csrf=False`, and return JSON. They read and write with `sudo()`, so restrict access before real use. `<id>` can be the record id or its name, except where it says `<int>`.
+All routes are `type='http'`, `auth='user'` (Odoo login session) and `csrf=False`, and return JSON. Only internal users can call them (portal users get 403). They run as the logged-in user without `sudo()`, so Odoo's access rights decide what each user can read or change, and a failed request saves nothing. PUT line updates only accept lines that belong to that record. `<id>` can be the record id or its name, except where it says `<int>`.
 
 | Module | Route | Methods |
 |---|---|---|
@@ -81,7 +81,7 @@ Odoo 18.0. The two modules with version `1.0` in the manifest use Odoo 18 view s
 2. Apps > Update Apps List, then install the modules you need.
 
 Dependencies (from each `__manifest__.py`):
-- `car_custom_ids_module_FIXED`: stock, purchase, sale, mail. It also needs [hospital_yk](https://github.com/Yusufi8/hospital_yk) installed first. `models/sale_res.py` links sale orders to `hospital.appointment`, but this is not yet listed in `depends`.
+- `car_custom_ids_module_FIXED`: stock, purchase, sale, mail.
 - `invoice_custom`: account, [hospital_yk](https://github.com/Yusufi8/hospital_yk)
 - `portal_hr_eta`: portal, website, hr, hr_holidays, account, mail
 - `purchase_repeat_order`: purchase, stock, sale, hr, account, mail
