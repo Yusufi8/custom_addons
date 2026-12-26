@@ -1,8 +1,9 @@
 {
     'name': 'Invoice Custom',
-    'version': '1.0',
-    'depends': ['account', 'hospital_yk'],
+    'version': '1.1',
+    'depends': ['account'],
     'author': 'Yusuf Khan',
+    'license': 'LGPL-3',
     'category': 'Accounting',
     'description': 'Customizations for Invoices',
     'data': [
