@@ -45,24 +45,9 @@ class SaleOrder(models.Model):
 
         return super().action_confirm()
 
-    @api.constrains('product_id', 'order_id')
-    def _check_duplicate_car_product(self):
-        for line in self:
-            if not line.product_id.is_car:
-                continue
-
-            duplicate = self.search([
-                ('order_id', '=', line.order_id.id),
-                ('product_id', '=', line.product_id.id),
-                ('id', '!=', line.id),
-            ], limit=1)
-
-            if duplicate:
-                raise ValidationError(
-                    f"Car product '{line.product_id.display_name}' "
-                    f"cannot be added twice in the same Sale Order."
-                )
-
+    # The same car (serial) cannot be sold twice: see _check_lot_rules on
+    # sale.order.line in inherit_stock.py. A per-product rule is not used,
+    # because one order can hold several cars of the same model, one line per serial.
 
 
 # # models/website_employee.py
