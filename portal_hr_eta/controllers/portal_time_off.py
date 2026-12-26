@@ -24,7 +24,7 @@ class PortalTimeOff(http.Controller):
             [('user_id', '=', request.env.user.id)], limit=1
         )
         if not employee:
-            raise AccessError()
+            raise AccessError(_("You are not allowed to access this time off request."))
 
         # pagination
         try:
@@ -85,7 +85,7 @@ class PortalTimeOff(http.Controller):
         )
 
         if not leave.exists() or leave.employee_id != employee:
-            raise AccessError()
+            raise AccessError(_("You are not allowed to access this time off request."))
 
         # build form pager across this employee's leaves ordered by date desc
         Leave = request.env['hr.leave'].sudo()
@@ -117,7 +117,7 @@ class PortalTimeOff(http.Controller):
             [('user_id', '=', request.env.user.id)], limit=1
         )
         if not employee:
-            raise AccessError()
+            raise AccessError(_("You are not allowed to access this time off request."))
 
         leave_types = request.env['hr.leave.type'].sudo().search([])
 
@@ -177,7 +177,7 @@ class PortalTimeOff(http.Controller):
             [('user_id', '=', request.env.user.id)], limit=1
         )
         if not employee:
-            raise AccessError()
+            raise AccessError(_("You are not allowed to access this time off request."))
 
         is_hr_manager = request.env.user.has_group('hr.group_hr_manager')
 
@@ -243,10 +243,11 @@ class PortalTimeOff(http.Controller):
         )
 
         is_hr_manager = request.env.user.has_group('hr.group_hr_manager')
-        is_manager = leave.employee_id.parent_id == employee
+        # An empty employee must not match an empty manager field.
+        is_manager = bool(employee) and leave.employee_id.parent_id == employee
 
         if not leave.exists() or not (is_hr_manager or is_manager):
-            raise AccessError()
+            raise AccessError(_("You are not allowed to access this time off request."))
 
         # build form pager across approvals (same domain used in list)
         domain = [('state', 'in', ['confirm', 'validate1'])]
@@ -283,10 +284,11 @@ class PortalTimeOff(http.Controller):
         )
 
         is_hr_manager = request.env.user.has_group('hr.group_hr_manager')
-        is_manager = leave.employee_id.parent_id == employee
+        # An empty employee must not match an empty manager field.
+        is_manager = bool(employee) and leave.employee_id.parent_id == employee
 
         if not leave.exists() or not (is_hr_manager or is_manager):
-            raise AccessError()
+            raise AccessError(_("You are not allowed to access this time off request."))
 
         leave.action_validate()
         return request.redirect('/my/timeoff/approvals')
@@ -299,10 +301,11 @@ class PortalTimeOff(http.Controller):
         )
 
         is_hr_manager = request.env.user.has_group('hr.group_hr_manager')
-        is_manager = leave.employee_id.parent_id == employee
+        # An empty employee must not match an empty manager field.
+        is_manager = bool(employee) and leave.employee_id.parent_id == employee
 
         if not leave.exists() or not (is_hr_manager or is_manager):
-            raise AccessError()
+            raise AccessError(_("You are not allowed to access this time off request."))
 
         leave.action_refuse()
         return request.redirect('/my/timeoff/approvals')
@@ -318,11 +321,11 @@ class PortalTimeOff(http.Controller):
         )
 
         if not leave.exists() or leave.employee_id != employee:
-            raise AccessError()
+            raise AccessError(_("You are not allowed to access this time off request."))
 
         # Only allow delete in draft state
         if leave.state != 'draft':
-            raise AccessError()
+            raise AccessError(_("You are not allowed to access this time off request."))
 
         leave.unlink()
         return request.redirect('/my/timeoff')
@@ -338,14 +341,15 @@ class PortalTimeOff(http.Controller):
         )
 
         is_hr_manager = request.env.user.has_group('hr.group_hr_manager')
-        is_manager = leave.employee_id.parent_id == employee
+        # An empty employee must not match an empty manager field.
+        is_manager = bool(employee) and leave.employee_id.parent_id == employee
 
         if not leave.exists() or not (is_hr_manager or is_manager):
-            raise AccessError()
+            raise AccessError(_("You are not allowed to access this time off request."))
 
         # Only allow delete in draft/confirm state
         if leave.state not in ('draft', 'confirm'):
-            raise AccessError()
+            raise AccessError(_("You are not allowed to access this time off request."))
 
         leave.unlink()
         return request.redirect('/my/timeoff/approvals')
@@ -354,13 +358,23 @@ class PortalTimeOff(http.Controller):
         attachment = request.env['ir.attachment'].sudo().browse(attachment_id)
 
         if not attachment.exists() or attachment.res_model != 'hr.leave':
-            raise AccessError()
+            raise AccessError(_("You are not allowed to access this time off request."))
 
         leave = request.env['hr.leave'].sudo().browse(attachment.res_id)
+        employee = request.env['hr.employee'].sudo().search(
+            [('user_id', '=', request.env.user.id)], limit=1
+        )
+
+        # Only the requester, their manager or an HR manager may remove a document.
+        is_owner = bool(employee) and leave.employee_id == employee
+        is_manager = bool(employee) and leave.employee_id.parent_id == employee
+        is_hr_manager = request.env.user.has_group('hr.group_hr_manager')
+        if not leave.exists() or not (is_owner or is_manager or is_hr_manager):
+            raise AccessError(_("You are not allowed to access this time off request."))
 
         # ❌ Block delete after approval (native behavior)
         if leave.state in ('validate', 'refuse'):
-            raise AccessError()
+            raise AccessError(_("You are not allowed to access this time off request."))
 
         attachment.unlink()
         return request.redirect(request.httprequest.referrer or '/my/timeoff')
