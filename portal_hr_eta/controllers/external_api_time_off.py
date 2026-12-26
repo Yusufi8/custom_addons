@@ -7,6 +7,8 @@ import logging
 from odoo import http
 from odoo.http import request
 
+from .api_utils import api_guard
+
 _logger = logging.getLogger(__name__)
 
 
@@ -16,8 +18,9 @@ class TimeOffRestAPI(http.Controller):
     # GET → All Time Off Requests
     # ===================================================
     @http.route('/api/v2/time_off', type='http', auth='user', methods=['GET'], csrf=False)
+    @api_guard
     def get_time_off(self, **kwargs):
-        leaves = request.env['hr.leave'].sudo().search([])
+        leaves = request.env['hr.leave'].search([])
         data = [{
             'id': l.id,
             'employee': l.employee_id.name,
@@ -36,8 +39,9 @@ class TimeOffRestAPI(http.Controller):
     # GET → Single Time Off
     # ===================================================
     @http.route('/api/v2/time_off/<int:leave_id>', type='http', auth='user', methods=['GET'], csrf=False)
+    @api_guard
     def get_single_time_off(self, leave_id, **kwargs):
-        leave = request.env['hr.leave'].sudo().browse(leave_id)
+        leave = request.env['hr.leave'].browse(leave_id)
 
         if not leave.exists():
             return request.make_json_response(
@@ -61,14 +65,16 @@ class TimeOffRestAPI(http.Controller):
     # HEAD → Check if Time Off exists
     # ===================================================
     @http.route('/api/v2/time_off/<int:leave_id>', type='http', auth='user', methods=['HEAD'], csrf=False)
+    @api_guard
     def head_time_off(self, leave_id, **kwargs):
-        leave = request.env['hr.leave'].sudo().browse(leave_id)
-        return ('', 200) if leave.exists() else ('', 404)
+        leave = request.env['hr.leave'].browse(leave_id)
+        return request.make_response('', status=200 if leave.exists() else 404)
 
     # ===================================================
     # POST → Create Time Off (JSON ONLY)
     # ===================================================
     @http.route('/api/v2/time_off', type='http', auth='user', methods=['POST'], csrf=False)
+    @api_guard
     def create_time_off(self, **kwargs):
         try:
             payload = json.loads(request.httprequest.data or '{}')
@@ -80,7 +86,7 @@ class TimeOffRestAPI(http.Controller):
                     status=400
                 )
 
-            leave = request.env['hr.leave'].sudo().create({
+            leave = request.env['hr.leave'].create({
                 'employee_id': payload['employee_id'],
                 'holiday_status_id': payload['holiday_status_id'],
                 'date_from': payload['date_from'],
@@ -104,9 +110,10 @@ class TimeOffRestAPI(http.Controller):
     # PUT → Full Update Time Off
     # ===================================================
     @http.route('/api/v2/time_off/<int:leave_id>', type='http', auth='user', methods=['PUT'], csrf=False)
+    @api_guard
     def put_time_off(self, leave_id, **kwargs):
         payload = json.loads(request.httprequest.data or '{}')
-        leave = request.env['hr.leave'].sudo().browse(leave_id)
+        leave = request.env['hr.leave'].browse(leave_id)
 
         if not leave.exists():
             return request.make_json_response(
@@ -132,9 +139,10 @@ class TimeOffRestAPI(http.Controller):
     # PATCH → Partial Update Time Off
     # ===================================================
     @http.route('/api/v2/time_off/<int:leave_id>', type='http', auth='user', methods=['PATCH'], csrf=False)
+    @api_guard
     def patch_time_off(self, leave_id, **kwargs):
         payload = json.loads(request.httprequest.data or '{}')
-        leave = request.env['hr.leave'].sudo().browse(leave_id)
+        leave = request.env['hr.leave'].browse(leave_id)
 
         if not leave.exists():
             return request.make_json_response(
@@ -161,8 +169,9 @@ class TimeOffRestAPI(http.Controller):
     # DELETE → Delete Time Off
     # ===================================================
     @http.route('/api/v2/time_off/<int:leave_id>', type='http', auth='user', methods=['DELETE'], csrf=False)
+    @api_guard
     def delete_time_off(self, leave_id, **kwargs):
-        leave = request.env['hr.leave'].sudo().browse(leave_id)
+        leave = request.env['hr.leave'].browse(leave_id)
 
         if not leave.exists():
             return request.make_json_response(
@@ -188,8 +197,9 @@ class TimeOffAttachmentAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/time_off/<int:leave_id>/attachments',
                 type='http', auth='user', methods=['GET'], csrf=False)
+    @api_guard
     def list_attachments(self, leave_id, **kwargs):
-        attachments = request.env['ir.attachment'].sudo().search([
+        attachments = request.env['ir.attachment'].search([
             ('res_model', '=', 'hr.leave'),
             ('res_id', '=', leave_id)
         ])
@@ -209,6 +219,7 @@ class TimeOffAttachmentAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/time_off/<int:leave_id>/attachments',
                 type='http', auth='user', methods=['POST'], csrf=False)
+    @api_guard
     def upload_attachment(self, leave_id, **kwargs):
         file = request.httprequest.files.get('file')
 
@@ -218,7 +229,7 @@ class TimeOffAttachmentAPI(http.Controller):
                 status=400
             )
 
-        attachment = request.env['ir.attachment'].sudo().create({
+        attachment = request.env['ir.attachment'].create({
             'name': file.filename,
             'datas': base64.b64encode(file.read()),
             'res_model': 'hr.leave',
@@ -236,10 +247,11 @@ class TimeOffAttachmentAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/time_off/<int:leave_id>/attachments/<int:attachment_id>',
                 type='http', auth='user', methods=['GET'], csrf=False)
+    @api_guard
     def download_attachment(self, leave_id, attachment_id, **kwargs):
-        attachment = request.env['ir.attachment'].sudo().browse(attachment_id)
+        attachment = request.env['ir.attachment'].browse(attachment_id)
 
-        if not attachment.exists() or attachment.res_id != leave_id:
+        if not attachment.exists() or attachment.res_model != 'hr.leave' or attachment.res_id != leave_id:
             return request.make_json_response(
                 {'status': 'error', 'message': 'Attachment not found'},
                 status=404
@@ -258,10 +270,11 @@ class TimeOffAttachmentAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/time_off/<int:leave_id>/attachments/<int:attachment_id>',
                 type='http', auth='user', methods=['DELETE'], csrf=False)
+    @api_guard
     def delete_attachment(self, leave_id, attachment_id, **kwargs):
-        attachment = request.env['ir.attachment'].sudo().browse(attachment_id)
+        attachment = request.env['ir.attachment'].browse(attachment_id)
 
-        if not attachment.exists() or attachment.res_id != leave_id:
+        if not attachment.exists() or attachment.res_model != 'hr.leave' or attachment.res_id != leave_id:
             return request.make_json_response(
                 {'status': 'error', 'message': 'Attachment not found'},
                 status=404

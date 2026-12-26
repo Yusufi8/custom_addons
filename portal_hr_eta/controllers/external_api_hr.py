@@ -6,6 +6,8 @@ import logging
 
 from odoo import http
 from odoo.http import request
+
+from .api_utils import api_guard
 import base64
 
 _logger = logging.getLogger(__name__)
@@ -17,8 +19,9 @@ class EmployeeRestAPI(http.Controller):
     # GET → All Employees
     # ===================================================
     @http.route('/api/v2/employees', type='http', auth='user', methods=['GET'], csrf=False)
+    @api_guard
     def get_employees(self, **kwargs):
-        employees = request.env['hr.employee'].sudo().search([])
+        employees = request.env['hr.employee'].search([])
         data = [{
             'id': e.id,
             'name': e.name,
@@ -34,8 +37,9 @@ class EmployeeRestAPI(http.Controller):
     # GET → Single Employee
     # ===================================================
     @http.route('/api/v2/employees/<int:employee_id>', type='http', auth='user', methods=['GET'], csrf=False)
+    @api_guard
     def get_employee(self, employee_id, **kwargs):
-        employee = request.env['hr.employee'].sudo().browse(employee_id)
+        employee = request.env['hr.employee'].browse(employee_id)
 
         if not employee.exists():
             return request.make_json_response(
@@ -58,6 +62,7 @@ class EmployeeRestAPI(http.Controller):
     # POST → Create Employee with Image
     # ===================================================
     @http.route('/api/v2/employees', type='http', auth='user', methods=['POST', 'PATCH'], csrf=False)
+    @api_guard
     def create_employee(self, **kwargs):
         try:
             # 1️⃣ Read form fields (NOT JSON)
@@ -85,7 +90,7 @@ class EmployeeRestAPI(http.Controller):
             image_base64 = base64.b64encode(file.read())
 
             # 3️⃣ Create employee (ONCE, safely)
-            employee = request.env['hr.employee'].sudo().create({
+            employee = request.env['hr.employee'].create({
                 'name': name,
                 'job_title': job_title,
                 'work_email': work_email,
@@ -110,9 +115,10 @@ class EmployeeRestAPI(http.Controller):
     # PUT → Full Update Employee (JSON ONLY)
     # ===================================================
     @http.route('/api/v2/employees/<int:employee_id>', type='http', auth='user', methods=['PUT'], csrf=False)
+    @api_guard
     def put_employee(self, employee_id, **kwargs):
         payload = json.loads(request.httprequest.data or '{}')
-        employee = request.env['hr.employee'].sudo().browse(employee_id)
+        employee = request.env['hr.employee'].browse(employee_id)
 
         if not employee.exists():
             return request.make_json_response(
@@ -138,9 +144,10 @@ class EmployeeRestAPI(http.Controller):
     # PATCH → Partial Update Employee (JSON ONLY)
     # ===================================================
     @http.route('/api/v2/employees/<int:employee_id>', type='http', auth='user', methods=['PATCH'], csrf=False)
+    @api_guard
     def patch_employee(self, employee_id, **kwargs):
         payload = json.loads(request.httprequest.data or '{}')
-        employee = request.env['hr.employee'].sudo().browse(employee_id)
+        employee = request.env['hr.employee'].browse(employee_id)
 
         if not employee.exists():
             return request.make_json_response(
@@ -174,8 +181,9 @@ class EmployeeRestAPI(http.Controller):
     # DELETE → Delete Employee
     # ===================================================
     @http.route('/api/v2/employees/<int:employee_id>', type='http', auth='user', methods=['DELETE'], csrf=False)
+    @api_guard
     def delete_employee(self, employee_id, **kwargs):
-        employee = request.env['hr.employee'].sudo().browse(employee_id)
+        employee = request.env['hr.employee'].browse(employee_id)
 
         if not employee.exists():
             return request.make_json_response(
@@ -194,8 +202,9 @@ class EmployeeRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/employees/<int:employee_id>/image', type='http',
                 auth='user', methods=['PUT', 'POST'], csrf=False)
+    @api_guard
     def update_employee_image(self, employee_id, **kwargs):
-        employee = request.env['hr.employee'].sudo().browse(employee_id)
+        employee = request.env['hr.employee'].browse(employee_id)
 
         if not employee.exists():
             return request.make_json_response(
@@ -224,8 +233,9 @@ class EmployeeRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/employees/<int:employee_id>/image', type='http',
                 auth='user', methods=['DELETE'], csrf=False)
+    @api_guard
     def delete_employee_image(self, employee_id, **kwargs):
-        employee = request.env['hr.employee'].sudo().browse(employee_id)
+        employee = request.env['hr.employee'].browse(employee_id)
 
         if not employee.exists():
             return request.make_json_response(
@@ -243,6 +253,7 @@ class EmployeeRestAPI(http.Controller):
     # OPTIONS → API Metadata
     # ===================================================
     @http.route('/api/v2/employees', type='http', auth='user', methods=['OPTIONS'], csrf=False)
+    @api_guard
     def options_employees(self, **kwargs):
         info = {
             'collection': {

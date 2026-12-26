@@ -5,6 +5,8 @@ import logging
 from odoo import http
 from odoo.http import request
 
+from .api_utils import api_guard, json_error
+
 _logger = logging.getLogger(__name__)
 
 
@@ -14,11 +16,11 @@ class InvoiceRestAPI(http.Controller):
     # Helper → Get Invoice by ID or NAME
     # ---------------------------------------------------
     def _get_invoice(self, identifier):
-        Invoice = request.env['account.move'].sudo()
+        Invoice = request.env['account.move']
 
         if str(identifier).isdigit():
-            inv = Invoice.browse(int(identifier))
-            if inv.exists():
+            inv = Invoice.browse(int(identifier)).exists()
+            if inv and inv.move_type == 'out_invoice':
                 return inv
 
         return Invoice.search([
@@ -31,8 +33,9 @@ class InvoiceRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/invoices', type='http', auth='user',
                 methods=['GET'], csrf=False)
+    @api_guard
     def get_invoices(self, **kwargs):
-        invoices = request.env['account.move'].sudo().search([
+        invoices = request.env['account.move'].search([
             ('move_type', '=', 'out_invoice')
         ])
 
@@ -57,6 +60,7 @@ class InvoiceRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/invoices/<string:identifier>', type='http',
                 auth='user', methods=['GET'], csrf=False)
+    @api_guard
     def get_invoice(self, identifier, **kwargs):
         inv = self._get_invoice(identifier)
 
@@ -90,6 +94,7 @@ class InvoiceRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/invoices', type='http', auth='user',
                 methods=['POST'], csrf=False)
+    @api_guard
     def create_invoice(self, **kwargs):
         try:
             payload = json.loads(request.httprequest.data or '{}')
@@ -100,7 +105,7 @@ class InvoiceRestAPI(http.Controller):
                     status=400
                 )
 
-            partner = request.env['res.partner'].sudo().browse(payload['partner_id'])
+            partner = request.env['res.partner'].browse(payload['partner_id'])
             if not partner.exists():
                 return request.make_json_response(
                     {'status': 'error', 'message': 'Invalid partner_id'},
@@ -109,7 +114,7 @@ class InvoiceRestAPI(http.Controller):
 
             lines = []
             for line in payload['invoice_lines']:
-                product = request.env['product.product'].sudo().browse(line['product_id'])
+                product = request.env['product.product'].browse(line['product_id'])
                 if not product.exists():
                     return request.make_json_response(
                         {'status': 'error', 'message': f"Invalid product_id {line['product_id']}"},
@@ -122,7 +127,7 @@ class InvoiceRestAPI(http.Controller):
                     'price_unit': line.get('price_unit', product.lst_price),
                 }))
 
-            invoice = request.env['account.move'].sudo().create({
+            invoice = request.env['account.move'].create({
                 'move_type': 'out_invoice',
                 'partner_id': partner.id,
                 'invoice_line_ids': lines,
@@ -147,6 +152,7 @@ class InvoiceRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/invoices/<string:identifier>', type='http',
                 auth='user', methods=['PUT'], csrf=False)
+    @api_guard
     def put_invoice(self, identifier, **kwargs):
         payload = json.loads(request.httprequest.data or '{}')
         inv = self._get_invoice(identifier)
@@ -165,11 +171,17 @@ class InvoiceRestAPI(http.Controller):
 
         commands = []
 
+        own_ids = set(inv.invoice_line_ids.ids)
+
         for line in payload.get('update_lines', []):
-            commands.append((1, line['line_id'], {
-                'quantity': line.get('quantity'),
-                'price_unit': line.get('price_unit'),
-            }))
+            if line['line_id'] not in own_ids:
+                return json_error(f"Line {line['line_id']} is not on this invoice", 400)
+            vals = {}
+            if 'quantity' in line:
+                vals['quantity'] = line['quantity']
+            if 'price_unit' in line:
+                vals['price_unit'] = line['price_unit']
+            commands.append((1, line['line_id'], vals))
 
         for line in payload.get('new_lines', []):
             commands.append((0, 0, {
@@ -179,6 +191,8 @@ class InvoiceRestAPI(http.Controller):
             }))
 
         for line_id in payload.get('delete_lines', []):
+            if line_id not in own_ids:
+                return json_error(f"Line {line_id} is not on this invoice", 400)
             commands.append((2, line_id, 0))
 
         if commands:
@@ -193,6 +207,7 @@ class InvoiceRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/invoices/<string:identifier>', type='http',
                 auth='user', methods=['PATCH'], csrf=False)
+    @api_guard
     def patch_invoice(self, identifier, **kwargs):
         payload = json.loads(request.httprequest.data or '{}')
         inv = self._get_invoice(identifier)
@@ -234,6 +249,7 @@ class InvoiceRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/invoices/<string:identifier>', type='http',
                 auth='user', methods=['DELETE'], csrf=False)
+    @api_guard
     def delete_invoice(self, identifier, **kwargs):
         inv = self._get_invoice(identifier)
 
@@ -260,6 +276,7 @@ class InvoiceRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/invoices', type='http',
                 auth='user', methods=['OPTIONS'], csrf=False)
+    @api_guard
     def options_invoices(self, **kwargs):
         info = {
             'collection': {

@@ -5,6 +5,8 @@ import logging
 from odoo import http
 from odoo.http import request
 
+from .api_utils import api_guard, json_error
+
 _logger = logging.getLogger(__name__)
 
 
@@ -14,7 +16,7 @@ class SaleOrderRestAPI(http.Controller):
     # Helper → Get Sale Order by ID or NAME
     # ---------------------------------------------------
     def _get_so(self, identifier):
-        SaleOrder = request.env['sale.order'].sudo()
+        SaleOrder = request.env['sale.order']
 
         # Try numeric ID
         if str(identifier).isdigit():
@@ -30,8 +32,9 @@ class SaleOrderRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/sales', type='http', auth='user',
                 methods=['GET'], csrf=False)
+    @api_guard
     def get_sales(self, **kwargs):
-        sales = request.env['sale.order'].sudo().search([])
+        sales = request.env['sale.order'].search([])
 
         data = [{
             'id': so.id,
@@ -54,6 +57,7 @@ class SaleOrderRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/sales/<string:identifier>', type='http',
                 auth='user', methods=['GET'], csrf=False)
+    @api_guard
     def get_sale(self, identifier, **kwargs):
         so = self._get_so(identifier)
 
@@ -87,6 +91,7 @@ class SaleOrderRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/sales', type='http', auth='user',
                 methods=['POST'], csrf=False)
+    @api_guard
     def create_sale(self, **kwargs):
         try:
             payload = json.loads(request.httprequest.data or '{}')
@@ -97,7 +102,7 @@ class SaleOrderRestAPI(http.Controller):
                     status=400
                 )
 
-            partner = request.env['res.partner'].sudo().browse(payload['partner_id'])
+            partner = request.env['res.partner'].browse(payload['partner_id'])
             if not partner.exists():
                 return request.make_json_response(
                     {'status': 'error', 'message': 'Invalid partner_id'},
@@ -114,7 +119,7 @@ class SaleOrderRestAPI(http.Controller):
 
             lines = []
             for line in payload['order_lines']:
-                product = request.env['product.product'].sudo().browse(line['product_id'])
+                product = request.env['product.product'].browse(line['product_id'])
                 if not product.exists():
                     return request.make_json_response(
                         {'status': 'error', 'message': f"Invalid product_id {line['product_id']}"},
@@ -127,7 +132,7 @@ class SaleOrderRestAPI(http.Controller):
                     'price_unit': line.get('price_unit', product.lst_price),
                 }))
 
-            so = request.env['sale.order'].sudo().create({
+            so = request.env['sale.order'].create({
                 'partner_id': partner.id,
                 'pricelist_id': pricelist.id,  # ✅ REQUIRED
                 'order_line': lines,
@@ -150,6 +155,7 @@ class SaleOrderRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/sales/<string:identifier>', type='http',
                 auth='user', methods=['PUT'], csrf=False)
+    @api_guard
     def put_sale(self, identifier, **kwargs):
         payload = json.loads(request.httprequest.data or '{}')
         so = self._get_so(identifier)
@@ -163,11 +169,17 @@ class SaleOrderRestAPI(http.Controller):
         commands = []
 
         # Update existing lines
+        own_ids = set(so.order_line.ids)
+
         for line in payload.get('update_lines', []):
-            commands.append((1, line['line_id'], {
-                'product_uom_qty': line.get('quantity'),
-                'price_unit': line.get('price_unit'),
-            }))
+            if line['line_id'] not in own_ids:
+                return json_error(f"Line {line['line_id']} is not on this sale order", 400)
+            vals = {}
+            if 'quantity' in line:
+                vals['product_uom_qty'] = line['quantity']
+            if 'price_unit' in line:
+                vals['price_unit'] = line['price_unit']
+            commands.append((1, line['line_id'], vals))
 
         # Add new lines
         for line in payload.get('new_lines', []):
@@ -179,6 +191,8 @@ class SaleOrderRestAPI(http.Controller):
 
         # Delete lines
         for line_id in payload.get('delete_lines', []):
+            if line_id not in own_ids:
+                return json_error(f"Line {line_id} is not on this sale order", 400)
             commands.append((2, line_id, 0))
 
         if commands:
@@ -193,6 +207,7 @@ class SaleOrderRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/sales/<string:identifier>', type='http',
                 auth='user', methods=['PATCH'], csrf=False)
+    @api_guard
     def patch_sale(self, identifier, **kwargs):
         payload = json.loads(request.httprequest.data or '{}')
         so = self._get_so(identifier)
@@ -228,6 +243,7 @@ class SaleOrderRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/sales/<string:identifier>', type='http',
                 auth='user', methods=['DELETE'], csrf=False)
+    @api_guard
     def delete_sale(self, identifier, **kwargs):
         so = self._get_so(identifier)
 
@@ -248,6 +264,7 @@ class SaleOrderRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/sales', type='http',
                 auth='user', methods=['OPTIONS'], csrf=False)
+    @api_guard
     def options_sales(self, **kwargs):
         info = {
             'collection': {

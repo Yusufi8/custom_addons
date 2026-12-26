@@ -5,6 +5,8 @@ import logging
 from odoo import http
 from odoo.http import request
 
+from .api_utils import api_guard, json_error
+
 _logger = logging.getLogger(__name__)
 
 
@@ -14,7 +16,7 @@ class InventoryRestAPI(http.Controller):
     # Helper → Get Picking by ID or NAME
     # ---------------------------------------------------
     def _get_picking(self, identifier):
-        Picking = request.env['stock.picking'].sudo()
+        Picking = request.env['stock.picking']
 
         if str(identifier).isdigit():
             picking = Picking.browse(int(identifier))
@@ -28,8 +30,9 @@ class InventoryRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/inventory', type='http', auth='user',
                 methods=['GET'], csrf=False)
+    @api_guard
     def get_pickings(self, **kwargs):
-        pickings = request.env['stock.picking'].sudo().search([])
+        pickings = request.env['stock.picking'].search([])
 
         data = [{
             'id': p.id,
@@ -51,6 +54,7 @@ class InventoryRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/inventory/<string:identifier>', type='http',
                 auth='user', methods=['GET'], csrf=False)
+    @api_guard
     def get_picking(self, identifier, **kwargs):
         picking = self._get_picking(identifier)
 
@@ -84,6 +88,7 @@ class InventoryRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/inventory', type='http', auth='user',
                 methods=['POST'], csrf=False)
+    @api_guard
     def create_picking(self, **kwargs):
         try:
             payload = json.loads(request.httprequest.data or '{}')
@@ -104,7 +109,7 @@ class InventoryRestAPI(http.Controller):
 
             moves = []
             for move in payload['moves']:
-                product = request.env['product.product'].sudo().browse(move['product_id'])
+                product = request.env['product.product'].browse(move['product_id'])
                 if not product.exists():
                     return request.make_json_response(
                         {'status': 'error', 'message': f"Invalid product_id {move['product_id']}"},
@@ -120,7 +125,7 @@ class InventoryRestAPI(http.Controller):
                     'location_dest_id': payload['location_dest_id'],
                 }))
 
-            picking = request.env['stock.picking'].sudo().create({
+            picking = request.env['stock.picking'].create({
                 'partner_id': payload.get('partner_id'),
                 'picking_type_id': payload['picking_type_id'],
                 'location_id': payload['location_id'],
@@ -145,6 +150,7 @@ class InventoryRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/inventory/<string:identifier>', type='http',
                 auth='user', methods=['PUT'], csrf=False)
+    @api_guard
     def update_picking(self, identifier, **kwargs):
         payload = json.loads(request.httprequest.data or '{}')
         picking = self._get_picking(identifier)
@@ -163,13 +169,18 @@ class InventoryRestAPI(http.Controller):
 
         commands = []
 
+        own_ids = set(picking.move_ids_without_package.ids)
+
         for line in payload.get('update_moves', []):
-            commands.append((1, line['move_id'], {
-                'product_uom_qty': line.get('quantity'),
-            }))
+            if line['move_id'] not in own_ids:
+                return json_error(f"Line {line['move_id']} is not on this transfer", 400)
+            vals = {}
+            if 'quantity' in line:
+                vals['product_uom_qty'] = line['quantity']
+            commands.append((1, line['move_id'], vals))
 
         for line in payload.get('new_moves', []):
-            product = request.env['product.product'].sudo().browse(line['product_id'])
+            product = request.env['product.product'].browse(line['product_id'])
             commands.append((0, 0, {
                 'name': product.name,
                 'product_id': product.id,
@@ -180,6 +191,8 @@ class InventoryRestAPI(http.Controller):
             }))
 
         for move_id in payload.get('delete_moves', []):
+            if move_id not in own_ids:
+                return json_error(f"Line {move_id} is not on this transfer", 400)
             commands.append((2, move_id, 0))
 
         if commands:
@@ -194,6 +207,7 @@ class InventoryRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/inventory/<string:identifier>/validate',
                 type='http', auth='user', methods=['PATCH'], csrf=False)
+    @api_guard
     def validate_picking(self, identifier, **kwargs):
         picking = self._get_picking(identifier)
 
@@ -220,6 +234,7 @@ class InventoryRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/inventory/<string:identifier>', type='http',
                 auth='user', methods=['DELETE'], csrf=False)
+    @api_guard
     def delete_picking(self, identifier, **kwargs):
         picking = self._get_picking(identifier)
 
@@ -246,6 +261,7 @@ class InventoryRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/inventory', type='http',
                 auth='user', methods=['OPTIONS'], csrf=False)
+    @api_guard
     def options_inventory(self, **kwargs):
         info = {
             'collection': {

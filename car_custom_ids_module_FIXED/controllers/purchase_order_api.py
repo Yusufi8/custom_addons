@@ -5,6 +5,8 @@ import logging
 from odoo import http
 from odoo.http import request
 
+from .api_utils import api_guard, json_error
+
 _logger = logging.getLogger(__name__)
 
 
@@ -14,7 +16,7 @@ class PurchaseOrderRestAPI(http.Controller):
     # Helper → Get Purchase Order by ID or NAME
     # ---------------------------------------------------
     def _get_po(self, identifier):
-        PurchaseOrder = request.env['purchase.order'].sudo()
+        PurchaseOrder = request.env['purchase.order']
 
         # Try numeric ID
         if str(identifier).isdigit():
@@ -30,8 +32,9 @@ class PurchaseOrderRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/purchases', type='http', auth='user',
                 methods=['GET'], csrf=False)
+    @api_guard
     def get_purchases(self, **kwargs):
-        purchases = request.env['purchase.order'].sudo().search([])
+        purchases = request.env['purchase.order'].search([])
 
         data = [{
             'id': po.id,
@@ -54,6 +57,7 @@ class PurchaseOrderRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/purchases/<string:identifier>', type='http',
                 auth='user', methods=['GET'], csrf=False)
+    @api_guard
     def get_purchase(self, identifier, **kwargs):
         po = self._get_po(identifier)
 
@@ -87,6 +91,7 @@ class PurchaseOrderRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/purchases', type='http', auth='user',
                 methods=['POST'], csrf=False)
+    @api_guard
     def create_purchase(self, **kwargs):
         try:
             payload = json.loads(request.httprequest.data or '{}')
@@ -106,7 +111,7 @@ class PurchaseOrderRestAPI(http.Controller):
                     'date_planned': line.get('date_planned'),
                 }))
 
-            po = request.env['purchase.order'].sudo().create({
+            po = request.env['purchase.order'].create({
                 'partner_id': payload['partner_id'],
                 'order_line': lines,
             })
@@ -128,6 +133,7 @@ class PurchaseOrderRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/purchases/<string:identifier>', type='http',
                 auth='user', methods=['PUT'], csrf=False)
+    @api_guard
     def put_purchase(self, identifier, **kwargs):
         payload = json.loads(request.httprequest.data or '{}')
         po = self._get_po(identifier)
@@ -140,11 +146,17 @@ class PurchaseOrderRestAPI(http.Controller):
 
         commands = []
 
+        own_ids = set(po.order_line.ids)
+
         for line in payload.get('update_lines', []):
-            commands.append((1, line['line_id'], {
-                'product_qty': line.get('quantity'),
-                'price_unit': line.get('price_unit'),
-            }))
+            if line['line_id'] not in own_ids:
+                return json_error(f"Line {line['line_id']} is not on this purchase order", 400)
+            vals = {}
+            if 'quantity' in line:
+                vals['product_qty'] = line['quantity']
+            if 'price_unit' in line:
+                vals['price_unit'] = line['price_unit']
+            commands.append((1, line['line_id'], vals))
 
         for line in payload.get('new_lines', []):
             commands.append((0, 0, {
@@ -155,6 +167,8 @@ class PurchaseOrderRestAPI(http.Controller):
             }))
 
         for line_id in payload.get('delete_lines', []):
+            if line_id not in own_ids:
+                return json_error(f"Line {line_id} is not on this purchase order", 400)
             commands.append((2, line_id, 0))
 
         if commands:
@@ -169,6 +183,7 @@ class PurchaseOrderRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/purchases/<string:identifier>', type='http',
                 auth='user', methods=['PATCH'], csrf=False)
+    @api_guard
     def patch_purchase(self, identifier, **kwargs):
         payload = json.loads(request.httprequest.data or '{}')
         po = self._get_po(identifier)
@@ -204,6 +219,7 @@ class PurchaseOrderRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/purchases/<string:identifier>', type='http',
                 auth='user', methods=['DELETE'], csrf=False)
+    @api_guard
     def delete_purchase(self, identifier, **kwargs):
         po = self._get_po(identifier)
 
@@ -224,6 +240,7 @@ class PurchaseOrderRestAPI(http.Controller):
     # ===================================================
     @http.route('/api/v2/purchases', type='http',
                 auth='user', methods=['OPTIONS'], csrf=False)
+    @api_guard
     def options_purchases(self, **kwargs):
         info = {
             'collection': {
