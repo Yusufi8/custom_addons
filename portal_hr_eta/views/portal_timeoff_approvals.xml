@@ -76,23 +76,25 @@
 
                                         <!-- Actions -->
                                         <td>
-                                            <a t-att-href="'/my/timeoff/approve/%s' % leave.id"
-                                               class="btn btn-success btn-sm me-1"
-                                               title="Approve">
-                                                <i class="fa fa-check"/>
-                                            </a>
-                                            <a t-att-href="'/my/timeoff/refuse/%s' % leave.id"
-                                               class="btn btn-danger btn-sm me-1"
-                                               title="Refuse">
-                                                <i class="fa fa-times"/>
-                                            </a>
+                                            <form t-att-action="'/my/timeoff/approve/%s' % leave.id" method="post" class="d-inline-block me-1">
+                                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                                <button type="submit" class="btn btn-success btn-sm" title="Approve">
+                                                    <i class="fa fa-check"/>
+                                                </button>
+                                            </form>
+                                            <form t-att-action="'/my/timeoff/refuse/%s' % leave.id" method="post" class="d-inline-block me-1">
+                                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                                <button type="submit" class="btn btn-danger btn-sm" title="Refuse">
+                                                    <i class="fa fa-times"/>
+                                                </button>
+                                            </form>
                                             <t t-if="leave.state in ('draft', 'confirm')">
-                                                <a t-att-href="'/my/timeoff/approvals/delete/%s' % leave.id"
-                                                   class="btn btn-outline-danger btn-sm"
-                                                   onclick="return confirm('Are you sure you want to delete this request?')"
-                                                   title="Delete">
-                                                    <i class="fa fa-trash"/>
-                                                </a>
+                                                <form t-att-action="'/my/timeoff/approvals/delete/%s' % leave.id" method="post" class="d-inline-block" onsubmit="return confirm('Are you sure you want to delete this request?')">
+                                                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                                    <button type="submit" class="btn btn-outline-danger btn-sm" title="Delete">
+                                                        <i class="fa fa-trash"/>
+                                                    </button>
+                                                </form>
                                             </t>
                                         </td>
 
@@ -244,12 +246,12 @@
                                                             </a>
                                                         </div>
                                                         <t t-if="leave.state in ('draft', 'confirm')">
-                                                            <a t-att-href="'/my/timeoff/attachment/delete/%s' % att.id"
-                                                               class="btn btn-sm btn-danger"
-                                                               onclick="return confirm('Delete this document?')"
-                                                               title="Delete">
-                                                                <i class="fa fa-trash"/>
-                                                            </a>
+                                                            <form t-att-action="'/my/timeoff/attachment/delete/%s' % att.id" method="post" class="d-inline-block" onsubmit="return confirm('Delete this document?')">
+                                                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                                                <button type="submit" class="btn btn-sm btn-danger" title="Delete">
+                                                                    <i class="fa fa-trash"/>
+                                                                </button>
+                                                            </form>
                                                         </t>
                                                     </li>
                                                 </t>
@@ -265,20 +267,25 @@
                                 <!-- Actions -->
                                 <div class="row mt-4">
                                     <div class="col-12">
-                                        <a t-att-href="'/my/timeoff/approve/%s' % leave.id"
-                                           class="btn btn-success me-2">
-                                            <i class="fa fa-check"/> Approve
-                                        </a>
-                                        <a t-att-href="'/my/timeoff/refuse/%s' % leave.id"
-                                           class="btn btn-danger me-2">
-                                            <i class="fa fa-times"/> Refuse
-                                        </a>
+                                        <form t-att-action="'/my/timeoff/approve/%s' % leave.id" method="post" class="d-inline-block me-2">
+                                            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                            <button type="submit" class="btn btn-success">
+                                                <i class="fa fa-check"/> Approve
+                                            </button>
+                                        </form>
+                                        <form t-att-action="'/my/timeoff/refuse/%s' % leave.id" method="post" class="d-inline-block me-2">
+                                            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                            <button type="submit" class="btn btn-danger">
+                                                <i class="fa fa-times"/> Refuse
+                                            </button>
+                                        </form>
                                         <t t-if="leave.state in ('draft', 'confirm')">
-                                            <a t-att-href="'/my/timeoff/approvals/delete/%s' % leave.id"
-                                               class="btn btn-outline-danger"
-                                               onclick="return confirm('Are you sure you want to delete this request?')">
-                                                <i class="fa fa-trash"/> Delete
-                                            </a>
+                                            <form t-att-action="'/my/timeoff/approvals/delete/%s' % leave.id" method="post" class="d-inline-block" onsubmit="return confirm('Are you sure you want to delete this request?')">
+                                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                                <button type="submit" class="btn btn-outline-danger">
+                                                    <i class="fa fa-trash"/> Delete
+                                                </button>
+                                            </form>
                                         </t>
                                     </div>
                                 </div>

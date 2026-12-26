@@ -275,8 +275,11 @@ class PortalTimeOff(http.Controller):
 
     # =================================================
     # Approve / Refuse
+    # These routes (and the delete routes below) change data, so they only
+    # accept POST. Odoo then checks the CSRF token sent by the portal forms,
+    # so a plain link or image on another site cannot trigger them.
     # =================================================
-    @http.route('/my/timeoff/approve/<int:leave_id>', type='http', auth='user', website=True)
+    @http.route('/my/timeoff/approve/<int:leave_id>', type='http', auth='user', website=True, methods=['POST'])
     def portal_timeoff_approve(self, leave_id):
         leave = request.env['hr.leave'].sudo().browse(leave_id)
         employee = request.env['hr.employee'].sudo().search(
@@ -293,7 +296,7 @@ class PortalTimeOff(http.Controller):
         leave.action_validate()
         return request.redirect('/my/timeoff/approvals')
 
-    @http.route('/my/timeoff/refuse/<int:leave_id>', type='http', auth='user', website=True)
+    @http.route('/my/timeoff/refuse/<int:leave_id>', type='http', auth='user', website=True, methods=['POST'])
     def portal_timeoff_refuse(self, leave_id):
         leave = request.env['hr.leave'].sudo().browse(leave_id)
         employee = request.env['hr.employee'].sudo().search(
@@ -313,7 +316,7 @@ class PortalTimeOff(http.Controller):
     # =================================================
     # Delete Time Off Request
     # =================================================
-    @http.route('/my/timeoff/delete/<int:leave_id>', type='http', auth='user', website=True)
+    @http.route('/my/timeoff/delete/<int:leave_id>', type='http', auth='user', website=True, methods=['POST'])
     def portal_timeoff_delete(self, leave_id):
         leave = request.env['hr.leave'].sudo().browse(leave_id)
         employee = request.env['hr.employee'].sudo().search(
@@ -323,8 +326,9 @@ class PortalTimeOff(http.Controller):
         if not leave.exists() or leave.employee_id != employee:
             raise AccessError(_("You are not allowed to access this time off request."))
 
-        # Only allow delete in draft state
-        if leave.state != 'draft':
+        # Only while still waiting for approval. Odoo 18 has no 'draft' state
+        # for time off: a new request starts as 'confirm' (To Approve).
+        if leave.state != 'confirm':
             raise AccessError(_("You are not allowed to access this time off request."))
 
         leave.unlink()
@@ -333,7 +337,7 @@ class PortalTimeOff(http.Controller):
     # =================================================
     # Delete Approval Request (Manager/HR only)
     # =================================================
-    @http.route('/my/timeoff/approvals/delete/<int:leave_id>', type='http', auth='user', website=True)
+    @http.route('/my/timeoff/approvals/delete/<int:leave_id>', type='http', auth='user', website=True, methods=['POST'])
     def portal_timeoff_approval_delete(self, leave_id):
         leave = request.env['hr.leave'].sudo().browse(leave_id)
         employee = request.env['hr.employee'].sudo().search(
@@ -353,7 +357,8 @@ class PortalTimeOff(http.Controller):
 
         leave.unlink()
         return request.redirect('/my/timeoff/approvals')
-    @http.route('/my/timeoff/attachment/delete/<int:attachment_id>', type='http', auth='user', website=True)
+
+    @http.route('/my/timeoff/attachment/delete/<int:attachment_id>', type='http', auth='user', website=True, methods=['POST'])
     def portal_timeoff_delete_attachment(self, attachment_id):
         attachment = request.env['ir.attachment'].sudo().browse(attachment_id)
 
